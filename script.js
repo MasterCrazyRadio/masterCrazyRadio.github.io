@@ -1466,20 +1466,13 @@ document.addEventListener('DOMContentLoaded', () => {
     // Noticias Deportivas Section
     const newsGrid = document.getElementById('news-grid');
     if (newsGrid) {
-        const NEWS_FEEDS = [
-            { name: 'Marca Real Madrid', url: 'https://e00-marca.uecdn.es/rss/futbol/real-madrid.xml', keywords: [] },
-            { name: 'Marca Barcelona', url: 'https://e00-marca.uecdn.es/rss/futbol/barcelona.xml', keywords: [] },
-            { name: 'MD Real Madrid', url: 'https://www.mundodeportivo.com/rss/futbol/real-madrid.xml', keywords: [] },
-            { name: 'MD Barcelona', url: 'https://www.mundodeportivo.com/rss/futbol/fc-barcelona.xml', keywords: [] }
-        ];
+        const NEWS_FEEDS = [];
 
         function getItemImage(item) {
             return (item.enclosure && item.enclosure.link) || item.thumbnail || item.image || '';
         }
 
-        // Cargar noticias desde news.json (generado por el vigilante diario de
-        // noticias deportivas: Real Madrid y Barcelona, primera division masculina)
-        // y, si no existe, desde los feeds RSS.
+        // Cargar noticias desde news.json; si esta vacio no se muestran noticias.
         async function loadNews() {
             newsGrid.innerHTML = '<p class="news-loading">Cargando noticias deportivas...</p>';
             try {
@@ -1502,7 +1495,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     if (!response.ok) throw new Error('API error');
                     const data = await response.json();
                     if (data.status !== 'ok') return [];
-                    // Noticias de Real Madrid y Barcelona, con miniatura real
+                    // Noticias con miniatura
                     let items = (data.items || [])
                         .filter(item => item.title && item.link && getItemImage(item));
                     const filtered = items.filter(item =>
@@ -1518,7 +1511,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     return [];
                 }
             }));
-            // Intercalar feeds (round-robin) para mezclar Real Madrid y Barcelona
+            // Intercalar feeds (round-robin)
             const mixed = [];
             const seen = new Set();
             const maxLen = Math.max(...results.map(r => r.length), 0);
@@ -1534,7 +1527,7 @@ document.addEventListener('DOMContentLoaded', () => {
             if (items.length > 0) {
                 renderNews(items);
             } else {
-                newsGrid.innerHTML = '<p class="news-error">No se pudieron cargar las noticias. Intenta de nuevo más tarde.</p>';
+                newsGrid.innerHTML = '';
             }
         }
 
