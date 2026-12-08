@@ -338,6 +338,51 @@ document.addEventListener('DOMContentLoaded', () => {
                 setTimeout(function () { reconectar(false); }, 2000);
             });
         });
+
+        // ================= AHORRO DE BATERIA PWA =================
+        // 1) Almacenamiento persistente: el sistema no borra la app ni su cache.
+        try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) { }
+
+        // 2) Mantener viva la sesion de medios. Android respeta el audio cuando
+        //    la sesion esta activa, incluso con pantalla apagada o bateria baja.
+        setInterval(function () {
+            try {
+                if (!("mediaSession" in navigator)) return;
+                if (!isPlaying) return;
+                navigator.mediaSession.playbackState = audio.paused ? "paused" : "playing";
+            } catch (e) { }
+        }, 30000);
+
+        // 3) Ciclo de vida: Android puede congelar la app en segundo plano.
+        //    Al congelarse se guarda el estado; al volver, se reanuda sola.
+        try {
+            document.addEventListener("freeze", function () { persistPlayState(); });
+            document.addEventListener("resume", function () {
+                try {
+                    if (sessionStorage.getItem(RADIO_STATE_KEY) !== "1") return;
+                    if (radioPausedForVideo || radioPausedForTop5) return;
+                    isPlaying = true;
+                    const p4 = audio.play();
+                    if (p4 && p4.catch) p4.catch(function () { scheduleReconnect(); });
+                } catch (e) { }
+            });
+        } catch (e) { }
+
+        // 4) Bateria baja: se reduce el trabajo grafico, NUNCA el audio.
+        try {
+            if (navigator.getBattery) {
+                navigator.getBattery().then(function (b) {
+                    function aplicar() {
+                        try {
+                            if (!b.charging && b.level <= 0.2) document.documentElement.classList.add("is-low-power");
+                        } catch (e) { }
+                    }
+                    aplicar();
+                    b.addEventListener("levelchange", aplicar);
+                    b.addEventListener("chargingchange", aplicar);
+                });
+            }
+        } catch (e) { }
     })();
 
     // Detiene la radio de inmediato (se usa al abrir cualquier tarjeta de TV)
