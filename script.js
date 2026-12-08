@@ -159,7 +159,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // 3) Nunca se queda en silencio: insiste indefinidamente y recarga la
     //    conexion tras varios fallos seguidos.
     (function initRadioOptimizations() {
-        try { audio.preload = 'auto'; } catch (e) { }
+        try { audio.preload = 'none'; } catch (e) { }
 
         let fallosSeguidos = 0;
 
@@ -279,10 +279,8 @@ document.addEventListener('DOMContentLoaded', () => {
             }
             // Si la pagina esta en segundo plano (otra app abierta: YouTube,
             // WhatsApp...) NO se reanuda: el audio lo tiene otra aplicacion.
-            if (document.hidden) {
-                revisionesMudo = 0;
-                return;
-            }
+            // ANTES: con la pantalla apagada no se revisaba nada y la radio moria.
+            // AHORA: se revisa igual aunque el telefono este bloqueado.
             if (!audio.paused) {
                 revisionesMudo = 0;   // sonando o cargando: todo bien
                 return;
@@ -303,6 +301,42 @@ document.addEventListener('DOMContentLoaded', () => {
         } catch (e) { }
         window.addEventListener('online', function () {
             if (isPlaying) setTimeout(function () { reconectar(true); }, 800);
+        });
+
+        // --- Pantalla apagada: el sistema puede suspender el audio ---
+        // Cada 20 s se comprueba que siga sonando aunque el telefono este
+        // bloqueado. Si se callo, se reconecta desde cero.
+        function forzarConexion() {
+            try {
+                clearReconnect();
+                isPlaying = true;
+                const sep = streamUrl.indexOf("?") === -1 ? "?" : "&";
+                audio.src = streamUrl + sep + "nocache=" + Date.now();
+                try { audio.load(); } catch (e) { }
+                const p2 = audio.play();
+                if (p2 && p2.catch) p2.catch(function () { scheduleReconnect(); });
+                try { if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "playing"; } catch (e) { }
+                syncPlayState();
+                persistPlayState();
+            } catch (e) { }
+        }
+
+        let revisionesOculto = 0;
+        setInterval(function () {
+            if (!isPlaying || radioPausedForVideo || radioPausedForTop5) { revisionesOculto = 0; return; }
+            if (!document.hidden) { revisionesOculto = 0; return; }
+            if (!audio.paused && audio.readyState >= 2) { revisionesOculto = 0; return; }
+            revisionesOculto++;
+            if (revisionesOculto < 2) return;
+            revisionesOculto = 0;
+            forzarConexion();
+        }, 20000);
+
+        ["suspend", "waiting"].forEach(function (ev) {
+            audio.addEventListener(ev, function () {
+                if (!isPlaying || radioPausedForVideo || radioPausedForTop5) return;
+                setTimeout(function () { reconectar(false); }, 2000);
+            });
         });
     })();
 
